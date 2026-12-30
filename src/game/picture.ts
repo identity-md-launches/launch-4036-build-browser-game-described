@@ -41,14 +41,18 @@ export class Picture {
   private composer: EffectComposer | null = null;
   private readonly size = new THREE.Vector2();
   private made = '';
+  private quality: Kit['quality'] = 'high';
 
   constructor(private readonly kit: Kit, private readonly scene: THREE.Scene, private readonly camera: THREE.PerspectiveCamera) {}
 
   render(renderer: THREE.WebGLRenderer): void {
     if (this.kit.quality === 'low') { renderer.render(this.scene, this.camera); return; }
     renderer.getDrawingBufferSize(this.size);
-    if (!this.composer) {
-      const target = new THREE.WebGLRenderTarget(this.size.x, this.size.y, { type: THREE.HalfFloatType, samples: 4 });
+    if (!this.composer || this.quality !== this.kit.quality) {
+      if (this.composer) { for (const pass of this.composer.passes) pass.dispose(); this.composer.dispose(); }
+      this.quality = this.kit.quality;
+      this.made = '';
+      const target = new THREE.WebGLRenderTarget(this.size.x, this.size.y, { type: THREE.HalfFloatType, samples: this.quality === 'high' ? 4 : 2 });
       this.composer = new EffectComposer(renderer, target);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
       this.composer.addPass(new ShaderPass(new THREE.ShaderMaterial({ uniforms: { tDiffuse: { value: null } }, vertexShader: VERTEX, fragmentShader: CAP })));

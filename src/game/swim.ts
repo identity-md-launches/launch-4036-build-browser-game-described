@@ -30,6 +30,8 @@ export interface Fish {
   effort: number;
   bed: THREE.Vector3;
   lean: number;
+  /** On the sand. */
+  down: boolean;
 }
 
 const SHOALS = [{ count: 4, length: 0.72, lane: 2.72 }, { count: 3, length: 1.0, lane: 3.5 }, { count: 5, length: 0.62, lane: 4.3 }];
@@ -108,6 +110,11 @@ export class Shoals {
   private whole = 0;
   /** The fish that has come to look at the finger, or -1, and how close it has come. */
   curious = -1;
+  private nibble = 0;
+  /** Told when a fish leaves the sand or comes to rest on it. */
+  onSand: (fish: Fish) => void = () => undefined;
+  /** Told when the curious fish puts its nose to the glass. */
+  onGlass: (fish: Fish, x: number, y: number) => void = () => undefined;
 
   constructor() {
     SHOALS.forEach((shoal, s) => {
@@ -120,6 +127,7 @@ export class Shoals {
           over: 0, awake: 0, fear: 0, beat: index * 1.7, effort: 0,
           bed: new THREE.Vector3(-2.8 + (spread / (TOTAL - 1)) * 5.6, WATER.floor + shoal.length * 0.14, index % 2 === 0 ? 0.74 : -0.2),
           lean: (index % 2 === 0 ? 1 : -1) * (0.9 + (index % 3) * 0.12),
+          down: true,
         });
       }
     });
@@ -135,6 +143,7 @@ export class Shoals {
       fish.fear = 0;
       fish.over = 0;
       fish.effort = 0;
+      fish.down = true;
       fish.turn.setFromAxisAngle(Y, fish.index * 2.1).multiply(spin.setFromAxisAngle(X, fish.lean));
     }
     this.curious = -1;
@@ -175,6 +184,7 @@ export class Shoals {
     springs.forEach((spring, s) => { this.phase[s] += dt * spring.drive * GEARS[spring.gear].pace; });
     if (matched >= 0) this.whole += dt * GEARS[matched].pace * Math.min(springs[0].drive, springs[1].drive, springs[2].drive);
     this.pickCurious(finger, springs);
+    this.nibble = this.curious < 0 ? 0.35 : this.nibble - dt;
 
     for (const fish of this.fish) {
       const spring = springs[fish.shoal];
@@ -190,6 +200,12 @@ export class Shoals {
       if (fish.index === this.curious && finger) {
         goal.set(finger.x + (fish.pos.x < finger.x ? -1 : 1) * fish.length * 0.42, finger.y, 0.98);
         ahead.set(0, 0, 0);
+        if (this.nibble <= 0 && goal.distanceTo(fish.pos) < 0.22) {
+          this.nibble = 2.1;
+          fish.vel.x += fish.pos.x < finger.x ? 0.9 : -0.9;
+          fish.effort = 1;
+          this.onGlass(fish, finger.x, finger.y);
+        }
       }
       const asleep = 1 - fish.awake;
       goal.lerp(fish.bed, asleep * asleep * (3 - 2 * asleep));
@@ -207,6 +223,8 @@ export class Shoals {
       fish.pos.addScaledVector(fish.vel, dt);
       this.keepIn(fish);
       this.face(fish, dt, springs, matched);
+      const down = fish.awake < 0.3 && fish.pos.y < fish.bed.y + (fish.down ? 0.12 : 0.05);
+      if (down !== fish.down) { fish.down = down; this.onSand(fish); }
     }
   }
 

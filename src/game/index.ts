@@ -15,8 +15,9 @@ import { Picture } from './picture';
 import { GLASS, LAMP, NOTHING, Pointer } from './pointer';
 import { buildRoom, reflections } from './room';
 import { createSound } from './sound';
+import { Specks } from './specks';
 import { GEAR_X, GEAR_Y, Shoals } from './swim';
-import { buildTank } from './tank';
+import { buildTank, KEY_Y, KEY_Z } from './tank';
 import { metal, scales as skin, wood } from './textures';
 import { Trails } from './trails';
 import { TUNE_NAMES } from './tunes';
@@ -48,7 +49,8 @@ function setup(kit: Kit): Game {
   const machine = new Machine();
   const shoals = new Shoals();
   const trails = new Trails(kit, shoals.fish.length);
-  scene.add(room.group, tank.group, water.group, models.group, trails.points);
+  const specks = new Specks(kit);
+  scene.add(room.group, tank.group, water.group, models.group, trails.points, specks.group);
   const guide = new Guide();
   const sound = createSound(kit);
   const eye = new Eye();
@@ -72,18 +74,20 @@ function setup(kit: Kit): Game {
   let labelTime = 0;
   let labelled = NOTHING;
   let shownGears = '';
+  let touched = MAIN;
 
   machine.reset(SHOW[0], 0.8);
 
   const hear = (event: MachineEvent) => {
     const { column } = event;
-    if (event.kind === 'stroke') { tank.pulse(column, 0.45); shoals.nudge(column, 0.55); }
-    else if (event.kind === 'full') { tank.pulse(column, 1.3); shoals.nudge(column, 0.8); water.burst(GEAR_X[column], 2.1, -0.75, 9); }
+    if (event.kind === 'stroke') { tank.pulse(column, 0.45); shoals.nudge(column, 0.55); specks.spark(GEAR_X[column], KEY_Y, KEY_Z + 0.1, 7, 0.44); }
+    else if (event.kind === 'full') { tank.pulse(column, 1.3); shoals.nudge(column, 0.8); water.burst(GEAR_X[column], 2.1, -0.75, 9); specks.spark(GEAR_X[column], KEY_Y, KEY_Z + 0.1, 20, 0.46); }
+    else if (event.kind === 'tight') { tank.pulse(column, 0.6); specks.spark(GEAR_X[column], KEY_Y, KEY_Z + 0.1, 4, 0.44); }
     else if (event.kind === 'seated') { tank.pulse(column, 0.8); shoals.nudge(column, 0.9); water.burst(GEAR_X[column], GEAR_Y - 0.5, -0.75, 5); }
     if (event.kind === 'stroke') { sound.stroke(event.column, event.level); if (event.level > 0.12) guide.find(`key${event.column}`); }
     else if (event.kind === 'full') { sound.full(event.column); guide.find(`key${event.column}`); }
     else if (event.kind === 'tight') sound.tight();
-    else if (event.kind === 'seated') { if (playing) sound.seat(); }
+    else if (event.kind === 'seated') { if (playing) sound.seat(event.column); }
     else {
       sound.stopped(event.column);
       if (!playing) return;
@@ -106,9 +110,22 @@ function setup(kit: Kit): Game {
   const swapGear = (column: number) => {
     machine.swapGear(column);
     tank.pulse(column, 0.5);
-    sound.lift();
+    sound.lift(column);
     guide.find('swap');
   };
+
+  shoals.onSand = (fish) => {
+    specks.puff(fish.pos.x, fish.bed.y, fish.pos.z, 9, 0.3 + fish.length * 0.2, false);
+    if (playing) sound.sand(fish.pos.x, fish.down);
+  };
+  shoals.onGlass = (fish, x, y) => {
+    sound.nibble(x);
+    water.kiss(x, y);
+    if (guide.find('nose')) kit.hud.say(`A ${SHOAL_NAMES[fish.shoal]} fish comes to look at you.`, 4);
+  };
+
+  /** What the music box does when a tine is plucked: the tine rings and a mote of light leaves the window. */
+  const pluck = (step: number) => { tank.pluck(step); specks.note(step, 1.1, KEY_Y + 0.05, KEY_Z); };
 
   /** The meters say how far each spring is wound and what its fish are doing; the counter says what the music box plays. */
   const readouts = () => {
@@ -138,6 +155,7 @@ function setup(kit: Kit): Game {
     swirl += ((matched === SWIFT ? 1 : 0) - swirl) * (1 - Math.exp(-dt * 1.5));
     water.update(dt, clock, machine.springs[MAIN].drive, stir, sinking, swirl, dark);
     room.update(dt, clock, lampOn ? 1 : 0, focus === LAMP);
+    specks.update(dt);
     // The haze starts behind the tank however far back the camera has to stand.
     night += (dark - night) * (1 - Math.exp(-dt * 8));
     scene.environmentIntensity = 0.95 - 0.62 * night;
@@ -149,7 +167,7 @@ function setup(kit: Kit): Game {
     if (focus >= 0 && focus < COLUMNS) {
       const spring = machine.springs[focus];
       if (spring.level >= 0.985) return { title: SPRINGS[focus], hint: 'Wound tight' };
-      return { title: SPRINGS[focus], hint: winding === focus ? 'Winding' : device === 'touch' ? 'Hold Press to wind' : device === 'gamepad' ? 'Hold the right trigger to wind' : 'Hold the mouse button to wind' };
+      return { title: SPRINGS[focus], hint: winding === focus ? 'Winding' : device === 'touch' ? 'Hold Press to wind' : device === 'gamepad' ? 'Hold the right trigger to wind' : 'Hold the mouse button or F to wind' };
     }
     if (focus < COLUMNS * 2 && focus >= COLUMNS) {
       const spring = machine.springs[focus - COLUMNS];
@@ -169,6 +187,7 @@ function setup(kit: Kit): Game {
       machine.reset([LAPS, LAPS, LAPS], 0);
       shoals.settle();
       trails.clear();
+      specks.clear();
       guide.reset();
       pointer.reset();
       clock = 0;
@@ -178,6 +197,7 @@ function setup(kit: Kit): Game {
       winding = -1;
       hintsLeft = 3;
       shownGears = '';
+      touched = MAIN;
       readouts();
       kit.hud.objective(guide.line(machine.springs));
       const layout = kit.hud.layout();
@@ -195,12 +215,20 @@ function setup(kit: Kit): Game {
 
       const focus = pointer.focus;
       const glass = pointer.onGlass();
+      if (focus !== touched) {
+        touched = focus;
+        if (focus >= 0 && focus <= LAMP) sound.touch(focus === LAMP ? 'lamp' : focus < COLUMNS ? 'key' : 'gear', focus === LAMP ? -3 : GEAR_X[focus % COLUMNS]);
+      }
       if (input.pressed('primary') || input.pressed('secondary') || input.pressed('use')) pointer.press();
       if (input.pressed('primary')) {
         if (focus >= COLUMNS && focus < COLUMNS * 2) swapGear(focus - COLUMNS);
         else if (focus === LAMP) { lampOn = !lampOn; sound.lamp(lampOn); guide.find('lamp'); }
         else if (focus === GLASS) { tapGlass(glass.x, glass.y); hintsLeft -= 1; }
-        else if (focus === NOTHING) sound.knock();
+        else if (focus === NOTHING) {
+          sound.knock();
+          const desk = pointer.onDesk();
+          if (desk) specks.puff(desk.x, 0.08, desk.z, 9, 0.45, true);
+        }
       }
       winding = input.held('primary') && focus >= 0 && focus < COLUMNS ? focus : -1;
       if (input.pressed('secondary')) tapGlass(glass.x, glass.y);
@@ -217,11 +245,12 @@ function setup(kit: Kit): Game {
         if (pieceOn >= 0) {
           sound.piece();
           GEAR_X.forEach((x, i) => { tank.pulse(i, 1.5); water.burst(x, 2.1, -0.75, 8); });
+          specks.spark(0, 5.4, 1.6, 16, 0.3);
           guide.find(`piece${pieceOn}`);
           kit.hud.say(`${GEARS[pieceOn].piece}. ${GEARS[pieceOn].pieceLine}`, 5);
         }
       }
-      sound.update(dt, machine.springs, 1, (step) => tank.pluck(step));
+      sound.update(dt, machine.springs, 1, machine.matched >= 0, !lampOn, pluck);
 
       // A finger held still on the glass brings a fish over to look at it.
       const finger = focus === GLASS && pointer.still > 1.6 ? glass : null;
@@ -258,7 +287,7 @@ function setup(kit: Kit): Game {
       const drift = kit.reducedMotion ? 0 : Math.sin(clock * 0.16) * 0.55;
       eye.update(dt, layout, titleFrame(layout), drift, 0);
       machine.update(dt, -1, true, hear);
-      sound.update(dt, machine.springs, 0.4, (step) => tank.pluck(step));
+      sound.update(dt, machine.springs, 0.4, machine.matched >= 0, false, pluck);
       live(dt, NOTHING, null);
     },
     render(renderer: THREE.WebGLRenderer) { picture.render(renderer); },

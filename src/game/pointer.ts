@@ -67,6 +67,9 @@ export class Pointer {
   /** Seconds since the run began. */
   private age = 0;
   private grip = 0;
+  /** How hard the finger is being pulled off the key it is winding. */
+  private pullX = 0;
+  private pullY = 0;
   private readonly uniforms = { uSize: { value: new THREE.Vector2() }, uFill: { value: -1 }, uGrip: { value: 0 }, uPixel: { value: 0.05 }, uPulse: { value: 0 }, uColor: { value: new THREE.Color(1, 0.86, 0.6) } };
 
   constructor(private readonly camera: THREE.PerspectiveCamera) {
@@ -81,7 +84,7 @@ export class Pointer {
     this.mesh.visible = false;
   }
 
-  reset(): void { this.held = 1; this.focus = 1; this.still = 0; this.stepIn = 0; this.age = 0; this.uniforms.uPulse.value = 0; }
+  reset(): void { this.held = 1; this.focus = 1; this.still = 0; this.stepIn = 0; this.age = 0; this.pullX = 0; this.pullY = 0; this.uniforms.uPulse.value = 0; }
 
   /** Answers a press, wherever the finger is. */
   press(): void { this.uniforms.uPulse.value = 1; }
@@ -94,7 +97,7 @@ export class Pointer {
     }
   }
 
-  /** `locked` keeps it on the key being wound. */
+  /** `locked` keeps it on the key being wound, until it is pulled away: a mouse the browser will not capture can only drag. */
   update(dt: number, input: InputState, layout: HudLayout, scale: number, locked: number): void {
     this.project(layout);
     const { width, height, inset } = layout;
@@ -110,7 +113,18 @@ export class Pointer {
     const startX = this.x;
     const startY = this.y;
 
-    if (locked >= 0) this.held = locked;
+    if (locked < 0) { this.pullX = 0; this.pullY = 0; }
+    if (locked >= 0) {
+      this.held = locked;
+      const fade = Math.exp(-dt * 1.4);
+      if (this.age > 0.45 && far <= 260) { this.pullX = this.pullX * fade + lookX * gain; this.pullY = this.pullY * fade - lookY * gain; }
+      if (Math.hypot(this.pullX, this.pullY) > Math.max(24, this.spots[locked].reach * scale) * 1.35) {
+        this.held = -1;
+        this.quiet = 0;
+        this.x = this.spots[locked].x + this.pullX;
+        this.y = this.spots[locked].y + this.pullY;
+      }
+    }
     else if (looking) {
       this.held = -1;
       this.x += lookX * gain;
@@ -185,6 +199,15 @@ export class Pointer {
     ray.set(this.ndcX, this.ndcY, 0.5).unproject(this.camera).sub(this.camera.position);
     const t = (GLASS_Z - this.camera.position.z) / ray.z;
     return { x: this.camera.position.x + ray.x * t, y: this.camera.position.y + ray.y * t };
+  }
+
+  /** Where the finger meets the top of the desk, or null when it is on something else or on the wall. */
+  onDesk(): { x: number; z: number } | null {
+    ray.set(this.ndcX, this.ndcY, 0.5).unproject(this.camera).sub(this.camera.position);
+    if (ray.y > -1e-3) return null;
+    const t = -this.camera.position.y / ray.y;
+    const z = this.camera.position.z + ray.z * t;
+    return z > -8 ? { x: this.camera.position.x + ray.x * t, z } : null;
   }
 
   private ndcX = 0;

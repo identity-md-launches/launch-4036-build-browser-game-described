@@ -28,6 +28,8 @@ the tank is still, the corner says which key to wind, and it waits as long as th
 | Copper, main and teal springs | `0xc8492c`, `0xe0a53a`, `0x2f9a94` | `SPRING_COLORS` in `tank.ts` |
 | Ring over each key | `0xff9a6b`, `0xffd27a`, `0x7fe0d6` | `RING_COLORS` in `index.ts` |
 | Trails behind the fish | copper, gold and teal light | `COLORS` in `trails.ts` |
+| Notes in the air | copper bass, gold tune, teal high notes | `NOTES` in `specks.ts` |
+| Night window | blue-grey `#16233f` to `#58708c`, a moon, two rows of roofs | `nightWindow` in `textures.ts` |
 | Gear metals and badge enamels | one pair per gear | `GEARS` in `machine.ts` |
 
 A spring's colour is on the disc behind its key and on its shoal. Colour never carries the meaning
@@ -70,7 +72,8 @@ Circles and turned metal: gears, key wings, ring, windows. The label has an 8 px
 - **Ring** (`pointer.ts`): the player's finger. Look moves it freely, move steps it between keys,
   gears and lamp. Over a key it grows and shows how far the spring is wound. It closes when pressed.
   Under touch and controller it settles on a near target; targets are at least 24 px in radius.
-  Every press sends a second ring outward.
+  Every press sends a second ring outward. While a key is being wound the ring stays on it; a firm pull
+  takes it off, so a mouse the browser will not capture can still drag from one thing to the next.
 - **Label** (`overlay.ts`): a name, and what a press does, worded for the device in use. On a gear it
   adds the five badges at 26 px, 8 px apart, with a 2 px ring round the one in place.
 - **Gear** (`GEARS` in `machine.ts`): name, effect, metal, enamel, pace and set piece in one entry.
@@ -82,20 +85,52 @@ Circles and turned metal: gears, key wings, ring, windows. The label has an 8 px
 - **Answers in light** (`pulse` in `tank.ts`, `tap` and `burst` in `water.ts`): a stroke, a full
   spring and a seated gear light the key, its enamel and its gear; the enamel stays as bright as the
   spring is wound; a tap leaves rings and a spark; the tank's own light rises with the main spring.
+- **Specks** (`specks.ts`): small loose things that answer an event and are gone. A mote leaves the music
+  box for every note it plays, sparks leave a key at each stroke, sand lifts where a fish lands or
+  wakes, dust lifts where the desk is knocked. Reduced motion makes about a third as many.
+- **Curious fish** (`onGlass` in `swim.ts`): rest the ring on the glass and the nearest fish comes to
+  nudge it, with a small ring and two taps from inside.
+- **Night window** (`nightWindow` in `textures.ts`): a moon over rooftops, brighter once the lamp is out.
 - **Fish** (`fish.ts`): dark back, cream belly and tall back fin, so upside down is seen at once.
+
+## Sound
+
+All of it is oscillators and noise in `sound.ts`, sent to `kit.audio.out` through one limiter and one
+small wooden room. Sounds sit left to right where they happen.
+
+| Layer | When |
+| --- | --- |
+| Room: water, fizzing vents, stray bubbles, a clock on the wall | Always; the clock comes forward when the aquarium stops |
+| Crickets | While the lamp is out |
+| Music box: a tune for each gear, bass from the copper spring, high notes from the teal | While the main spring turns, slowing with it |
+| Glass voices under the tune | While all three gears match |
+| Works: a whirr and an escapement tick | While any spring turns |
+
+| Event | Sound | Picture |
+| --- | --- | --- |
+| Finger settles on a key, gear or the lamp | Small tick, a pitch for each kind | Ring grows, thing lights up |
+| Key stroke, spring full, spring already full | Rising ratchet, two bells, dull stop | Sparks, glow up through the gear, bubbles; the key jolts |
+| Gear lifted, gear seated | Sweep, then a struck plate | Gear goes back into the works and comes forward, bubbles |
+| Glass tapped | Two knocks, then a rush of water | Rings, a spark, the fish bolt with bright eyes |
+| Gears match | Rising run of bells | Every gear lights, the clam opens, the crest spins faster, the fish dance |
+| Spring runs down, fish lands or wakes | Two falling knocks, a puff of sand | Fish sinks on its side, sand lifts |
+| Fish at the glass | Two light taps | Small ring and bubbles |
+| Lamp switched | Click | Lamp, desk, halo and room fade |
+| Desk knocked | Low knock | Dust |
 
 ## Do's and Don'ts
 
 - Do give every surface a generated texture through `textures.ts`; only lights and effects are unlit.
 - Do place anything drawn on the HUD canvas from `kit.hud.layout()`.
-- Do respect `kit.reducedMotion`: it stops camera sway and dust, slows the water and weeds, and halves the pulses and the tap's spark.
+- Do respect `kit.reducedMotion`: it stops camera sway and dust, slows the water and weeds, halves the pulses and the tap's spark, and thins the specks.
+- Do read `kit.quality` where it is used, not once at the start: it can change in the middle of a run.
 - Don't add a score, a timer or a way to lose.
 - Do keep action names to five letters or so: longer ones push the kit's touch buttons over its meters on a phone.
 - Don't put words on the scene that a gear, a key or a sound can say.
 
 ---
 
-# Validation, stage 2
+# Validation, stage 3
 
 Run on the final source. The browser was headless Chromium 1248 with software WebGL, on the exported
 `dist`, with a stepped clock. Drawing was on for the pictures and off for the long runs. Input
@@ -103,18 +138,24 @@ arrived as synthetic page events with an emulated pointer lock and a simulated c
 
 | Check | Result |
 | --- | --- |
-| `npm ci`, `npm run build` | Pass; publisher's source check: clean, 18 files |
+| `npm ci`, `npm run build` | Pass; publisher's source check: clean, 19 files |
 | `npx tsc --noEmit` | Exit 0 |
-| Full keyboard run | 0 failures |
-| Device runs: mouse and keys at 1280x720 and 960x540 (reduced motion), touch at 390x844, 320x568, 844x390 and 1024x768, controller at 1280x720 | 0 failures in the seven runs |
-| Random input, 4 runs of 7 minutes of play | No page error, no empty objective, progress never fell |
-| Script cost of a frame, drawing off | About 0.6 ms |
+| Full keyboard run | Pass, 10 checks |
+| Mouse at 1280x720: captured, with capture refused, with reduced motion | Pass, 12 checks each |
+| Touch at 390x844, 844x390, 320x568 and 1024x768 | Pass, 13 checks each |
+| Controller at 1280x720 | Pass, 8 checks |
+| Random input, about 8 minutes of play | No page error, no blank objective, progress never fell, ring never left the view |
+| Session recorded to memory: 100 s, title, winding, dances, tap, lamp out, running down | Highest sample 0.64 of full scale, no clipping; about -36 dB at rest, -20 to -25 dB with the music on |
+| Frame, whole scene with shadows | About 170 draw calls and 415,000 triangles; about 1 ms of script |
+| Page requests | 3, all the game's own files |
 | Design probe (`taste.mjs`), drawing off | 14 of 16 pass |
 
-**Full run.** Winds all three keys (the main one turns the music within a second), picks a gear by
-two and by four quick presses, swaps with E, taps, puts the lamp out, sees all five matched dances,
-lets every spring run down (the music reads "Slowing" from about 70 s after a full wind and "Silent" at
-about 100 s on this gear), waits 200 s, winds again, then pauses, resumes, restarts, quits to the title and plays again.
+**Full run.** Winds all three keys, sees all five matched dances, taps, puts the lamp out, holds still
+on the glass until a fish comes, then lets every spring run down. From there the music read "Slowing"
+at about 54 s and "Silent" at about 86 s. It waits, winds again, restarts, quits to the title and plays again.
+
+**Touch runs.** On every key, gear and the lamp the test read back what the game drew on the HUD canvas
+and compared it with the kit's own pieces: no overlap, and at least 4 px from every edge.
 
 **Design probe.** Both failures are in protected files: the title card has a border and a shadow
 (`src/platform/shell.css`), and `index.html` has no favicon, description, `og:title` or `og:image`.
@@ -124,29 +165,31 @@ This job may change only the game, and the publisher uses its own `index.html`. 
 
 | Domain | Coverage |
 | --- | --- |
-| Accessibility | Checked: every action by keyboard, mouse, touch and controller; words beside every colour; a run with reduced motion. Not performed: screen reader, native zoom. The scene is a canvas and has no text alternative; notices use the kit's status line |
-| Layout | Checked in pictures of the final build at 1280x720, 390x844 and 844x390, and of earlier builds of this stage at 320x568, 900x540 and 1024x768 |
+| Accessibility | Checked: every action by keyboard, mouse, touch and controller, except resting the ring on the glass, which on a keyboard needs the look keys (I J K L); words beside every colour; reduced motion. Not performed: screen reader, native zoom. The scene is a canvas and has no text alternative; notices use the kit's status line |
+| Layout | Checked in pictures of this stage at 1280x720, 390x844, 844x390 and 320x568, and by the read-back test at 1024x768 |
 | Writing | Checked: verbs first, one name per thing, hints worded for the device |
 | Typography | Checked: two sizes, system font |
 | Colors | Label contrast calculated; text the kit draws straight over the scene was not measured |
-| UI | Checked: ring, label, gear row, focus glow, pressed states and pulses |
+| UI | Checked: ring, label, gear row, focus glow, pressed states, and a picture and a sound for each event |
 
-Findings, all fixed:
+Findings of this stage, all fixed:
 
-- HIGH `picture.ts:30`: on an upright phone a single bright pixel could white out the title through the bloom.
-- HIGH `index.ts:296`: "Tap glass" and "Swap gear" made the touch buttons wide enough to cover the meters.
-- HIGH `machine.ts:94`: quick presses on a gear were dropped; they now pick any of the five.
-- MEDIUM `framing.ts:19`: on a phone on its side a meter covered the red key.
-- MEDIUM `overlay.ts:56`: the gear label covered the fish it was describing.
-- MEDIUM `fish.ts:62`: upside down could not be told from upright.
-- MEDIUM `water.ts:81`: fish passing under the lid washed out; with the lamp out they vanished.
-- MEDIUM `guide.ts:40`: the objective went blank once everything had been seen.
-- LOW `tank.ts:112`: the keys, the main controls, were too dark.
+- HIGH `pointer.ts:121`: where the browser refuses to capture the mouse, dragging could never leave the key it was winding.
+- MEDIUM `room.ts:200`: choosing Low quality in the middle of a run left the last shadows frozen on the scene.
+- MEDIUM `sound.ts:253`: with the springs down the room was almost silent.
+- MEDIUM `fish.ts:125`: under the lamp the fish were bleached, and gold read as cream.
+- MEDIUM `index.ts:117`: landing, waking, a knock on the desk and a full key had no answer in the picture or no sound.
+- MEDIUM `textures.ts:316`: the window was flat blue, with its moon out of view.
+- LOW `index.ts:170`: the winding hint named the mouse and not the F key.
+- LOW `room.ts:220`: with the lamp out its shade still shone bright green under the finger.
+- LOW `guide.ts:39`: the longest suggestion ran across the lamp.
 
 ## Limitations
 
-- Frame rate on a real graphics card was not measured, so 30 frames a second is not confirmed.
-- Sound was measured as present, not listened to.
+- Frame rate on a real graphics card was not measured, so 30 frames a second is not confirmed. The
+  software renderer used here takes over a second a frame, which says nothing about a laptop.
+- Sound was measured and its spectrogram read, not listened to.
 - No physical phone or controller was used.
+- The kit's HUD canvas has one pixel to a CSS pixel, so the game's label is a little soft on a dense phone screen.
 - On touch the kit gives the game drags and buttons, not where a finger lands, so a gear is picked
   with the stick, a drag or the Swap button and not by touching it.

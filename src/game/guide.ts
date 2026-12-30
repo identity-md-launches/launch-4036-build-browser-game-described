@@ -9,8 +9,8 @@ const NAMES = ['copper', 'main', 'teal'];
 
 export class Guide {
   private readonly found = new Set<string>();
-  /** Everything there is to find: three keys, five gears, five dances, a swap, a tap and the lamp. */
-  private readonly all = 3 + GEARS.length * 2 + 3;
+  /** Everything there is to find: three keys, five gears, five dances, a swap, a tap, the lamp and a curious fish. */
+  private readonly all = 3 + GEARS.length * 2 + 4;
 
   reset(): void { this.found.clear(); }
 
@@ -36,7 +36,8 @@ export class Guide {
     const down = springs.findIndex((spring) => spring.level <= 0);
     if (down >= 0) return `Wind the ${NAMES[down]} key`;
     if (springs[MAIN].level < LOW) return 'Main spring is running down';
-    if (this.pieces < GEARS.length) return this.pieces < 2 ? 'Match all three gears' : `Match all three gears: ${this.pieces} of ${GEARS.length} seen`;
-    return this.has('lamp') ? 'Wind, swap and watch' : 'Put out the lamp';
+    if (this.pieces < GEARS.length) return this.pieces < 2 ? 'Match all three gears' : `Match the gears: ${this.pieces} of ${GEARS.length} seen`;
+    if (!this.has('lamp')) return 'Put out the lamp';
+    return this.has('nose') ? 'Wind, swap and watch' : 'Hold still on the glass';
   }
 }

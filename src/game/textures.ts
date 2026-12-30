@@ -26,7 +26,7 @@ export function paint(kit: Kit, w: number, h: number, seed: number, color: boole
   const texture = new THREE.CanvasTexture(canvas);
   if (color) texture.colorSpace = THREE.SRGBColorSpace;
   if (repeat) { texture.wrapS = THREE.RepeatWrapping; texture.wrapT = THREE.RepeatWrapping; }
-  texture.anisotropy = 8;
+  texture.anisotropy = 4;
   return texture;
 }
 
@@ -312,24 +312,56 @@ export function blueprint(kit: Kit): THREE.Texture {
   }, false);
 }
 
-/** Moonlit panes, for the window at the back of the room. */
+/** The window at the back of the room: a moon over rooftops, painted out of focus. */
 export function nightWindow(kit: Kit): THREE.Texture {
-  return paint(kit, 256, 384, 81, true, (ctx, w, h, rng) => {
+  return paint(kit, 512, 768, 81, true, (ctx, w, h, rng) => {
     const g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, '#22406e');
-    g.addColorStop(1, '#0f1e3a');
+    g.addColorStop(0, '#16233f');
+    g.addColorStop(0.6, '#2c456c');
+    g.addColorStop(1, '#58708c');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
-    blotches(ctx, w, h, rng, 12, 60, () => 'rgba(140,180,230,0.12)');
-    const moon = ctx.createRadialGradient(170, 100, 4, 170, 100, 70);
-    moon.addColorStop(0, 'rgba(240,246,255,1)');
-    moon.addColorStop(0.32, 'rgba(225,236,255,0.9)');
-    moon.addColorStop(0.42, 'rgba(160,190,240,0.3)');
-    moon.addColorStop(1, 'rgba(160,190,240,0)');
+    for (let i = 0; i < 90; i += 1) {
+      ctx.fillStyle = `rgba(226,236,255,${0.25 + rng() * 0.7})`;
+      ctx.beginPath();
+      ctx.arc(rng() * w, rng() * h * 0.72, 0.8 + rng() * 1.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const moon = ctx.createRadialGradient(438, 392, 8, 438, 392, 190);
+    moon.addColorStop(0, 'rgba(228,224,212,1)');
+    moon.addColorStop(0.24, 'rgba(214,212,204,1)');
+    moon.addColorStop(0.27, 'rgba(176,196,226,0.42)');
+    moon.addColorStop(1, 'rgba(150,180,226,0)');
     ctx.fillStyle = moon;
     ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#0a0705';
-    for (const x of [0, w / 2 - 6, w - 12]) ctx.fillRect(x, 0, 12, h);
-    for (const y of [0, h / 3 - 5, (h / 3) * 2 - 5, h - 12]) ctx.fillRect(0, y, w, 12);
+    ctx.fillStyle = 'rgba(170,176,186,0.35)';
+    for (const [x, y, r] of [[424, 380, 12], [454, 404, 9], [444, 372, 6]]) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
+    // Thin cloud across it.
+    ctx.fillStyle = 'rgba(120,146,184,0.3)';
+    for (const [x, y, wide] of [[372, 428, 150], [470, 442, 110], [120, 300, 170]]) { ctx.beginPath(); ctx.ellipse(x, y, wide, 9, 0, 0, Math.PI * 2); ctx.fill(); }
+    // Roofs, two rows deep, with a few lit windows.
+    for (const [base, color, lamps] of [[610, '#22344e', 0], [660, '#0f1826', 0.5]] as Array<[number, string, number]>) {
+      let x = -20;
+      while (x < w) {
+        const wide = 60 + rng() * 70;
+        const up = base - rng() * 60;
+        ctx.fillStyle = color;
+        ctx.fillRect(x, up, wide, h - up);
+        ctx.beginPath(); ctx.moveTo(x - 6, up); ctx.lineTo(x + wide / 2, up - 34 - rng() * 22); ctx.lineTo(x + wide + 6, up); ctx.fill();
+        ctx.fillRect(x + wide * 0.68, up - 50, 12, 50);
+        if (rng() < lamps) { ctx.fillStyle = 'rgba(255,190,96,0.95)'; ctx.fillRect(x + wide * 0.3, up + 18, 12, 16); if (rng() < 0.6) ctx.fillRect(x + wide * 0.3 + 18, up + 18, 12, 16); }
+        x += wide;
+      }
+    }
+    // Out of focus, then the bars, which are nearer.
+    ctx.globalAlpha = 0.22;
+    for (let pass = 0; pass < 10; pass += 1) { const a = (pass / 10) * Math.PI * 2; ctx.drawImage(ctx.canvas, Math.cos(a) * 3, Math.sin(a) * 3); }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#120b07';
+    for (const x of [0, w / 2 - 11, w - 22]) ctx.fillRect(x, 0, 22, h);
+    for (const y of [0, h / 3 - 10, (h / 3) * 2 - 10, h - 24]) ctx.fillRect(0, y, w, 22);
+    ctx.fillStyle = 'rgba(255,190,120,0.16)';
+    for (const y of [h / 3 - 10, (h / 3) * 2 - 10]) ctx.fillRect(0, y, w, 4);
+    for (const x of [0, w / 2 - 11]) ctx.fillRect(x, 0, 4, h);
   }, false);
 }

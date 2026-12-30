@@ -33,6 +33,7 @@ void main() {
 }`;
 
 const INNER = 7;
+const BUBBLES = 60;
 
 interface Bubble { x: number; y: number; z: number; size: number; shift: number; rise: number }
 interface Ripple { mesh: THREE.Mesh; material: THREE.MeshBasicMaterial; age: number }
@@ -158,7 +159,7 @@ export class Water {
     sheen.renderOrder = 9;
     this.group.add(sheen);
 
-    const count = kit.quality === 'low' ? 26 : 60;
+    const count = BUBBLES;
     for (let i = 0; i < count; i += 1) {
       const bubble: Bubble = { x: 0, y: 0, z: 0, size: 0, shift: this.rng() * 7, rise: 1 };
       this.place(bubble, 1.75 + this.rng() * 3.2);
@@ -211,6 +212,14 @@ export class Water {
     }
   }
 
+  /** A small ring on the glass, from the inside: a nose against it. */
+  kiss(x: number, y: number): void {
+    const ripple = this.ripples.reduce((oldest, r) => (r.age > oldest.age ? r : oldest));
+    ripple.age = 0.3;
+    ripple.mesh.position.set(x, y, GLASS_Z - 0.04);
+    this.burst(x, y, 0.95, 2);
+  }
+
   /** A puff of bubbles out of the works. */
   burst(x: number, y: number, z: number, count: number): void {
     for (let i = 0; i < count; i += 1) {
@@ -232,12 +241,13 @@ export class Water {
     const awake = 0.45 + 0.55 * this.wake;
     this.uniforms.uStrength.value = 0.32 * awake * (1 - dark * 0.8);
     this.wallUniforms.uStrength.value = 0.075 * (1 - dark * 0.8);
-    this.inner.intensity = INNER * awake * (1 - dark * 0.68);
+    this.inner.intensity = INNER * awake * (1 - dark * 0.42);
     this.shaftMaterial.opacity = 0.17 * awake * (1 - dark);
     this.shafts.forEach((shaft, i) => { shaft.scale.x = 0.8 + 0.35 * Math.sin(clock * (0.3 + i * 0.07) * calm + i * 2); });
     this.skin.offset.set(clock * 0.012, clock * 0.02);
     this.surface.position.y = 4.98 + Math.sin(clock * 0.8) * 0.006;
 
+    this.bubbleMesh.count = low ? 26 : BUBBLES;
     this.bubbles.forEach((bubble, i) => {
       const speed = bubble.rise * (0.35 + stir * 0.55) * (1 - 2 * sinking);
       bubble.y += speed * dt;

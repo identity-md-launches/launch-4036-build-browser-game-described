@@ -72,7 +72,7 @@ export function buildRoom(kit: Kit, brass: THREE.MeshStandardMaterial, metal: Su
   books.repeat.set(3, 1.6);
   const wall = new THREE.Mesh(new THREE.PlaneGeometry(64, 26), new THREE.MeshStandardMaterial({ map: books, roughness: 0.95, color: 0x9a8574, emissiveMap: books, emissive: 0xffb070, emissiveIntensity: 0.16 }));
   add(wall, 0, 8, -12);
-  const pane = new THREE.MeshBasicMaterial({ map: nightWindow(kit), color: 0x9fb4d8 });
+  const pane = new THREE.MeshBasicMaterial({ map: nightWindow(kit), color: 0xc4d2ea });
   add(new THREE.Mesh(new THREE.PlaneGeometry(6, 9), pane), 10.2, 7.6, -11.9);
 
   // ---- the lamp ------------------------------------------------------------------------
@@ -124,8 +124,6 @@ export function buildRoom(kit: Kit, brass: THREE.MeshStandardMaterial, metal: Su
   beam.position.copy(LAMP_AT);
   beam.target.position.copy(target);
   beam.castShadow = true;
-  const detail = kit.quality === 'high' ? 2048 : 1024;
-  beam.shadow.mapSize.set(detail, detail);
   beam.shadow.camera.near = 1;
   beam.shadow.camera.far = 22;
   beam.shadow.bias = -0.0006;
@@ -182,7 +180,7 @@ export function buildRoom(kit: Kit, brass: THREE.MeshStandardMaterial, metal: Su
   add(shadows(sheet), 3.0, 0.03, 4.4);
 
   // Dust turning in the lamplight.
-  const motes = kit.quality === 'low' ? 40 : 110;
+  const motes = 110;
   const drift = new Float32Array(motes * 3);
   const random = (i: number, k: number) => { const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5; return s - Math.floor(s); };
   for (let i = 0; i < motes; i += 1) { drift[i * 3] = -5 + random(i, 1) * 9; drift[i * 3 + 1] = 1 + random(i, 2) * 6; drift[i * 3 + 2] = 1.8 + random(i, 3) * 4; }
@@ -194,10 +192,24 @@ export function buildRoom(kit: Kit, brass: THREE.MeshStandardMaterial, metal: Su
   dust.frustumCulled = false;
   group.add(dust);
 
+  // The quality setting can change in the middle of a run: the shadows and the dust follow it.
+  let made = '';
+  const settle = () => {
+    if (made === kit.quality) return;
+    made = kit.quality;
+    beam.castShadow = made !== 'low';
+    const detail = made === 'high' ? 2048 : 1024;
+    beam.shadow.mapSize.set(detail, detail);
+    beam.shadow.map?.dispose();
+    beam.shadow.map = null;
+    dustShape.setDrawRange(0, made === 'low' ? 40 : motes);
+  };
+
   let lit = 1;
   return {
     group,
     update(dt, clock, on, focus) {
+      settle();
       lit += (on - lit) * (1 - Math.exp(-dt * 11));
       beam.intensity = LAMP_POWER * lit;
       bounce.intensity = BOUNCE * lit + 0.05;
@@ -205,7 +217,7 @@ export function buildRoom(kit: Kit, brass: THREE.MeshStandardMaterial, metal: Su
       sky.intensity = 0.4 - (1 - lit) * 0.1;
       bulbMaterial.color.copy(cold).lerp(bulbLit, lit);
       lining.color.copy(cold).lerp(liningLit, lit);
-      enamel.emissiveIntensity = 0.1 * lit + (focus ? 0.5 : 0);
+      enamel.emissiveIntensity = 0.1 * lit + (focus ? 0.12 + 0.38 * lit : 0);
       halo.material.opacity = 0.2 * lit;
       wall.material.emissiveIntensity = 0.03 + 0.13 * lit;
       dustMaterial.opacity = 0.4 * lit;

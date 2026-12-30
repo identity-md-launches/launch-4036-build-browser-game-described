@@ -19,7 +19,7 @@ interface Kind {
 
 const KINDS: Kind[] = [
   { enamel: 0xc8492c, trim: 0xe0b060, eye: 0xffc36b, tall: 0.3, thick: 0.17, belly: 0.62, fin: 1.05 },
-  { enamel: 0xe0a53a, trim: 0xf6d489, eye: 0x9ff2e4, tall: 0.27, thick: 0.19, belly: 0.55, fin: 1 },
+  { enamel: 0xe39422, trim: 0xf0c468, eye: 0x9ff2e4, tall: 0.27, thick: 0.19, belly: 0.55, fin: 1 },
   { enamel: 0x2f9a94, trim: 0xe0b060, eye: 0xffe2a0, tall: 0.19, thick: 0.12, belly: 0.7, fin: 0.8 },
 ];
 
@@ -56,7 +56,7 @@ function plate(kind: Kind, from: number, to: number): THREE.BufferGeometry {
   return geometry;
 }
 
-const CREAM = new THREE.Color(0xf4e2b8);
+const CREAM = new THREE.Color(0xe8d0a0);
 
 /** Darkens the back and pales the belly, so that a fish on its back is seen to be. */
 function shaded(geometry: THREE.BufferGeometry, enamel: THREE.Color, tall: number): THREE.BufferGeometry {
@@ -122,7 +122,7 @@ export class FishModels {
   constructor(skin: { map: THREE.Texture; bump: THREE.Texture }) {
     skin.map.repeat.set(2.5, 1.4);
     skin.bump.repeat.set(2.5, 1.4);
-    this.material = new THREE.MeshStandardMaterial({ vertexColors: true, map: skin.map, bumpMap: skin.bump, bumpScale: 1.1, metalness: 0.5, roughness: 0.32, side: THREE.DoubleSide, envMapIntensity: 1.25 });
+    this.material = new THREE.MeshStandardMaterial({ color: 0xd6d6d6, vertexColors: true, map: skin.map, bumpMap: skin.bump, bumpScale: 1.1, metalness: 0.5, roughness: 0.32, side: THREE.DoubleSide, envMapIntensity: 1.1 });
     let parent: THREE.Object3D = this.root;
     for (let n = 0; n < LINKS; n += 1) {
       const joint = new THREE.Object3D();
@@ -172,7 +172,7 @@ export class FishModels {
       mesh.instanceMatrix.needsUpdate = true;
       // Eyes flare with fright, and die down as it passes.
       const fright = Math.min(1, fishes.reduce((most, fish) => (fish.shoal === k ? Math.max(most, fish.fear) : most), 0));
-      this.eyeMaterials[k].emissiveIntensity = (0.12 + 0.88 * Math.min(1, springs[k].drive * 2)) * (0.7 + dark * 1.6) * (1 + fright * 1.4);
+      this.eyeMaterials[k].emissiveIntensity = (0.12 + 0.88 * Math.min(1, springs[k].drive * 2)) * (0.7 + dark * 2.4) * (1 + fright * 1.4);
     });
   }
 }

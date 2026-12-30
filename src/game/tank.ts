@@ -79,7 +79,9 @@ export function buildTank(kit: Kit, brass: THREE.MeshStandardMaterial, walnut: S
     }
   }
   // A crest over the middle of the front rail.
-  trims.add(gearGeometry(0.3, 16, 0.06, 'round', 0.1), 0, 5.38, 1.46);
+  const crest = new THREE.Mesh(gearGeometry(0.3, 16, 0.06, 'round', 0.1), brass);
+  crest.castShadow = true;
+  add(crest, 0, 5.38, 1.46);
   trims.add(new THREE.SphereGeometry(0.09, 14, 10), 0, 5.38, 1.5);
   for (const side of [-1, 1]) for (let i = 0; i < 3; i += 1) trims.add(new THREE.TorusGeometry(0.17 - i * 0.04, 0.028, 8, 20, Math.PI), side * (0.5 + i * 0.27), 5.32, 1.46);
   // Rims of the two windows, the escutcheons round the keys, and screws.
@@ -334,6 +336,8 @@ export function buildTank(kit: Kit, brass: THREE.MeshStandardMaterial, walnut: S
 
       const main = machine.springs[MAIN];
       coil.set(main.level);
+      // The crest turns with the main spring, and quicker while a dance is on.
+      crest.rotation.z -= dt * main.drive * (0.35 + open * 1.4);
       springMesh.rotation.z = -main.angle * 0.5;
       drumMesh.rotation.z = -main.angle * 0.5;
       cylinder.rotation.x += cylinderTurn(main.gear, main.drive) * dt * 1.6;
