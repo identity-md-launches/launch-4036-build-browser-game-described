@@ -25,6 +25,8 @@ export interface Tank {
   /** `focus` lights up what the pointer is on: 0 to 2 a key, 3 to 5 a gear, or -1. */
   update(dt: number, clock: number, machine: Machine, focus: number, dark: number, calm: boolean): void;
   pluck(step: number): void;
+  /** Sends light from a key up through its gear: a stroke, a full spring, a gear seating. */
+  pulse(column: number, force: number): void;
   /** Opens the clam while the gears match. */
   open: number;
 }
@@ -95,13 +97,20 @@ export function buildTank(kit: Kit, brass: THREE.MeshStandardMaterial, walnut: S
   // ---- the keys, each over a disc in the colour of its shoal ------------------
   const keyShape = [keyGeometry(0.4), keyGeometry(0.47), keyGeometry(0.4)];
   const keyMaterials: THREE.MeshStandardMaterial[] = [];
+  const discMaterials: THREE.MeshStandardMaterial[] = [];
   const keys = GEAR_X.map((x, i) => {
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 0.05, 40), new THREE.MeshStandardMaterial({ color: SPRING_COLORS[i], bumpMap: metal.bump, bumpScale: 0.3, roughness: 0.28, metalness: 0.25 }));
+    const enamel = new THREE.MeshStandardMaterial({ color: SPRING_COLORS[i], bumpMap: metal.bump, bumpScale: 0.3, roughness: 0.28, metalness: 0.25, emissive: SPRING_COLORS[i], emissiveIntensity: 0 });
+    discMaterials.push(enamel);
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 0.05, 40), enamel);
     disc.rotation.x = Math.PI / 2;
     disc.receiveShadow = true;
     add(disc, x, KEY_Y, 1.75);
     const material = brass.clone();
     material.emissive.setHex(0xffb45a);
+    // Handled brass, duller than the rest: its flat wings face the player, and must catch the lamp from there.
+    material.color.setHex(0xf0bc60);
+    material.metalness = 0.55;
+    material.roughness = 0.42;
     material.emissiveIntensity = 0;
     keyMaterials.push(material);
     const key = new THREE.Mesh(keyShape[i], material);
@@ -277,14 +286,18 @@ export function buildTank(kit: Kit, brass: THREE.MeshStandardMaterial, walnut: S
   clam.add(lower, hinge, pearl, shine);
 
   let open = 0;
+  const surge = [0, 0, 0];
+  const warm = [0, 0, 0];
+  const calm = () => kit.reducedMotion;
   const tank: Tank = {
     group,
     open: 0,
+    pulse(column, force) { surge[column] = Math.max(surge[column], calm() ? force * 0.5 : force); },
     pluck(step) {
       const at = Math.round(((step + 17) / 34) * (TINES - 1));
       ring[Math.min(TINES - 1, Math.max(0, at))] = 1;
     },
-    update(dt, clock, machine, focus, dark, calm) {
+    update(dt, clock, machine, focus, dark, still) {
       machine.springs.forEach((spring, i) => {
         const jolt = Math.sin(spring.jolt * Math.PI * 5) * spring.jolt * 0.1;
         // The key eases through each half turn, the way a wrist does.
@@ -292,8 +305,11 @@ export function buildTank(kit: Kit, brass: THREE.MeshStandardMaterial, walnut: S
         const ease = spring.stroke > 0 ? (through * through * (3 - 2 * through) - through) * Math.PI : 0;
         keys[i].rotation.z = spring.angle - ease - jolt;
         keys[i].position.z = KEY_Z - 0.06 - (spring.stroke > 0 ? 0.03 : 0);
-        const glow = focus === i ? 0.16 : 0;
-        keyMaterials[i].emissiveIntensity += (glow - keyMaterials[i].emissiveIntensity) * Math.min(1, dt * 12);
+        surge[i] *= Math.exp(-dt * 4.5);
+        const glow = 0.03 + (focus === i ? 0.17 : 0) + surge[i] * 0.12;
+        keyMaterials[i].emissiveIntensity += (glow - keyMaterials[i].emissiveIntensity) * Math.min(1, dt * 24);
+        // The enamel behind a key is as bright as its spring is wound.
+        discMaterials[i].emissiveIntensity = 0.04 + spring.level * 0.42 + surge[i] * 0.9;
 
         const column = columns[i];
         if (column.shown !== spring.gear) {
@@ -311,8 +327,8 @@ export function buildTank(kit: Kit, brass: THREE.MeshStandardMaterial, walnut: S
         column.holder.scale.setScalar(0.72 + 0.28 * seated);
         column.wheel.rotation.z = column.angle + (1 - seated) * 2.4 * way;
         column.pinion.rotation.z = -column.angle * (26 / 9) + Math.PI / 9;
-        const warm = focus === i + 3 ? 1.5 : 0;
-        column.lit.emissiveIntensity += (warm - column.lit.emissiveIntensity) * Math.min(1, dt * 12);
+        warm[i] += ((focus === i + 3 ? 1.5 : 0) - warm[i]) * Math.min(1, dt * 12);
+        column.lit.emissiveIntensity = warm[i] + surge[i] * 1.6;
       });
       badgeMaterials.forEach((material) => { material.emissiveIntensity = 0.3 + dark * 0.45; });
 
@@ -331,7 +347,7 @@ export function buildTank(kit: Kit, brass: THREE.MeshStandardMaterial, walnut: S
       }
       tines.instanceMatrix.needsUpdate = true;
 
-      const stir = calm ? 0.4 : 1;
+      const stir = still ? 0.4 : 1;
       for (const weed of weeds) {
         weed.thing.rotation.z = Math.sin(clock * 0.9 + weed.shift) * weed.way * stir;
         weed.thing.rotation.x = Math.cos(clock * 0.7 + weed.shift) * weed.way * 0.6 * stir;

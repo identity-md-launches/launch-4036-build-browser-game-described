@@ -2,10 +2,15 @@
 // the next thing to try. The toy keeps no score: this only knows what is new.
 import { GEARS, MAIN, type Spring } from './machine';
 
+/** Below this a spring is heard and seen to slow. */
+export const LOW = 0.22;
+
+const NAMES = ['copper', 'main', 'teal'];
+
 export class Guide {
   private readonly found = new Set<string>();
-  /** Everything there is to find: three keys, five gears, five set pieces, the glass, the lamp. */
-  private readonly all = 3 + GEARS.length * 2 + 2;
+  /** Everything there is to find: three keys, five gears, five dances, a swap, a tap and the lamp. */
+  private readonly all = 3 + GEARS.length * 2 + 3;
 
   reset(): void { this.found.clear(); }
 
@@ -22,15 +27,16 @@ export class Guide {
 
   get progress(): number { return Math.min(1, this.found.size / this.all); }
 
-  /** The suggestion, in a few words. */
+  /** The suggestion, in a few words. There is always one. */
   line(springs: Spring[]): string {
-    const down = springs.filter((spring) => spring.level <= 0).length;
     if (springs[MAIN].level <= 0) return 'Wind the middle key';
     if (!this.has('key0') || !this.has('key2')) return 'Wind the other keys';
     if (!this.has('swap')) return 'Swap a gear behind the glass';
     if (!this.has('tap')) return 'Tap the glass';
-    if (down > 0) return down === 1 ? 'A spring has run down' : 'Two springs have run down';
-    if (this.pieces < GEARS.length) return this.pieces < 2 ? 'Try three matching gears' : `Matching gears seen: ${this.pieces} of ${GEARS.length}`;
-    return '';
+    const down = springs.findIndex((spring) => spring.level <= 0);
+    if (down >= 0) return `Wind the ${NAMES[down]} key`;
+    if (springs[MAIN].level < LOW) return 'Main spring is running down';
+    if (this.pieces < GEARS.length) return this.pieces < 2 ? 'Match all three gears' : `Match all three gears: ${this.pieces} of ${GEARS.length} seen`;
+    return this.has('lamp') ? 'Wind, swap and watch' : 'Put out the lamp';
   }
 }

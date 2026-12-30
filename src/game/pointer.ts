@@ -28,6 +28,7 @@ const FRAGMENT = `
 uniform float uFill;
 uniform float uGrip;
 uniform float uPixel;
+uniform float uPulse;
 uniform vec3 uColor;
 varying vec2 vAt;
 float band(float r, float at, float wide) { return 1.0 - smoothstep(wide, wide + uPixel, abs(r - at)); }
@@ -41,6 +42,10 @@ void main() {
   float dot = uFill < 0.0 ? 1.0 - smoothstep(0.1, 0.1 + uPixel, r) : 0.0;
   vec3 color = mix(vec3(0.03, 0.02, 0.01), mix(vec3(0.32, 0.27, 0.2), uColor, shown), max(ring, dot));
   float alpha = max(max(ring, dot), dark * 0.6);
+  // A press sends a second ring outward.
+  float wave = uPulse > 0.0 ? band(r, mix(0.96, at, uPulse), 0.02) * uPulse : 0.0;
+  color = mix(color, uColor, wave);
+  alpha = max(alpha, wave);
   if (alpha < 0.01) discard;
   gl_FragColor = vec4(color, alpha);
 }`;
@@ -62,7 +67,7 @@ export class Pointer {
   /** Seconds since the run began. */
   private age = 0;
   private grip = 0;
-  private readonly uniforms = { uSize: { value: new THREE.Vector2() }, uFill: { value: -1 }, uGrip: { value: 0 }, uPixel: { value: 0.05 }, uColor: { value: new THREE.Color(1, 0.86, 0.6) } };
+  private readonly uniforms = { uSize: { value: new THREE.Vector2() }, uFill: { value: -1 }, uGrip: { value: 0 }, uPixel: { value: 0.05 }, uPulse: { value: 0 }, uColor: { value: new THREE.Color(1, 0.86, 0.6) } };
 
   constructor(private readonly camera: THREE.PerspectiveCamera) {
     const spot = (x: number, y: number, z: number, reach: number) => this.spots.push({ at: new THREE.Vector3(x, y, z), reach, x: 0, y: 0 });
@@ -76,7 +81,10 @@ export class Pointer {
     this.mesh.visible = false;
   }
 
-  reset(): void { this.held = 1; this.focus = 1; this.still = 0; this.stepIn = 0; this.age = 0; }
+  reset(): void { this.held = 1; this.focus = 1; this.still = 0; this.stepIn = 0; this.age = 0; this.uniforms.uPulse.value = 0; }
+
+  /** Answers a press, wherever the finger is. */
+  press(): void { this.uniforms.uPulse.value = 1; }
 
   private project(layout: HudLayout): void {
     for (const spot of this.spots) {
@@ -194,6 +202,7 @@ export class Pointer {
     this.uniforms.uFill.value = fill;
     this.grip += ((pressed ? 1 : 0) - this.grip) * (1 - Math.exp(-dt * 22));
     this.uniforms.uGrip.value = this.grip;
+    this.uniforms.uPulse.value = Math.max(0, this.uniforms.uPulse.value - dt * 3.2);
     this.uniforms.uColor.value.setHex(color);
     this.mesh.visible = true;
     probe.set(this.ndcX, this.ndcY, 0.9).unproject(this.camera);

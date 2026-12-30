@@ -164,9 +164,9 @@ export function buildRoom(kit: Kit, brass: THREE.MeshStandardMaterial, metal: Su
   });
   // Spare gears, a cup of tools and the drawing.
   const spare = new Batch();
-  spare.add(gearGeometry(0.62, 22, 0.1, 'wedge', 0.12), -5.55, 0.07, 2.5, -Math.PI / 2);
-  spare.add(gearGeometry(0.4, 16, 0.09, 'round', 0.1), -4.9, 0.17, 2.95, -Math.PI / 2 + 0.12, 0.1);
-  spare.add(gearGeometry(0.27, 12, 0.08, 'round', 0.07), -5.95, 0.06, 3.35, -Math.PI / 2);
+  spare.add(gearGeometry(0.62, 22, 0.1, 'wedge', 0.12), -5.35, 0.07, 1.35, -Math.PI / 2);
+  spare.add(gearGeometry(0.4, 16, 0.09, 'round', 0.1), -4.75, 0.17, 1.8, -Math.PI / 2 + 0.12, 0.1);
+  spare.add(gearGeometry(0.27, 12, 0.08, 'round', 0.07), -5.95, 0.06, 2.1, -Math.PI / 2);
   spare.add(gearGeometry(0.5, 20, 0.1, 'crescent', 0.12), 6.05, up + 0.05, -0.1, -Math.PI / 2);
   spare.add(new THREE.CylinderGeometry(0.32, 0.27, 0.72, 28, 1, true), 5.1, 0.36, 2.7);
   spare.add(new THREE.TorusGeometry(0.32, 0.03, 8, 30), 5.1, 0.72, 2.7, Math.PI / 2);

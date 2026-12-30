@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import type { Kit } from '../platform/kit/types';
 import { GLASS_Z } from './tank';
-import { makeRng, paint } from './textures';
+import { glow, makeRng, paint } from './textures';
 
 const CAUSTIC_VERTEX = `
 varying vec2 vAt;
@@ -32,7 +32,7 @@ void main() {
   gl_FragColor = vec4(uColor * clamp(light, 0.0, 1.4) * uStrength * edge, 1.0);
 }`;
 
-const INNER = 11;
+const INNER = 7;
 
 interface Bubble { x: number; y: number; z: number; size: number; shift: number; rise: number }
 interface Ripple { mesh: THREE.Mesh; material: THREE.MeshBasicMaterial; age: number }
@@ -51,6 +51,11 @@ export class Water {
   private readonly skin: THREE.Texture;
   private readonly ripples: Ripple[] = [];
   private readonly placer = new THREE.Object3D();
+  /** The spot of light a tap leaves on the glass, and how much of it is left. */
+  private readonly spark: THREE.Sprite;
+  private sparkLeft = 0;
+  /** How awake the tank's own light is: it comes up with the main spring. */
+  private wake = 0;
   private readonly rng = makeRng(77);
 
   constructor(private readonly kit: Kit) {
@@ -72,9 +77,9 @@ export class Water {
     const wall = new THREE.Mesh(new THREE.PlaneGeometry(7.1, 3.2), faint);
     wall.position.set(0, 3.3, -1.02);
     this.caustics.push(floor, wall);
-    // A light of the tank's own, under the lid: what swims past it is seen from the front.
-    this.inner = new THREE.PointLight(0xffe9c9, INNER, 9, 1.6);
-    this.inner.position.set(0.4, 4.8, 1.3);
+    // A light of the tank's own, under the lid. It falls off slowly, so what swims past it is lit but not burnt out.
+    this.inner = new THREE.PointLight(0xffe9c9, INNER, 9, 1);
+    this.inner.position.set(0.4, 5.1, 1.1);
     this.group.add(this.inner);
     for (const mesh of this.caustics) { mesh.renderOrder = 2; this.group.add(mesh); }
 
@@ -164,6 +169,10 @@ export class Water {
     this.bubbleMesh.renderOrder = 3;
     this.group.add(this.bubbleMesh);
 
+    this.spark = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(kit), color: 0xffe6b8, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.spark.renderOrder = 10;
+    this.spark.visible = false;
+    this.group.add(this.spark);
     for (let i = 0; i < 6; i += 1) {
       const ring = new THREE.MeshBasicMaterial({ color: 0xfff0d0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
       const mesh = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 56), ring);
@@ -186,6 +195,8 @@ export class Water {
 
   /** Rings on the glass where it was tapped, and a few bubbles knocked loose. */
   tap(x: number, y: number): void {
+    this.sparkLeft = this.kit.reducedMotion ? 0.4 : 1;
+    this.spark.position.set(x, y, GLASS_Z + 0.01);
     const start = [0, 0.09];
     for (const delay of start) {
       const ripple = this.ripples.reduce((oldest, r) => (r.age > oldest.age ? r : oldest));
@@ -200,16 +211,29 @@ export class Water {
     }
   }
 
-  /** `stir` is how hard the fish are swimming; `sinking` turns the bubbles over; `swirl` winds them into the whirlpool. */
-  update(dt: number, clock: number, stir: number, sinking: number, swirl: number, dark: number): void {
+  /** A puff of bubbles out of the works. */
+  burst(x: number, y: number, z: number, count: number): void {
+    for (let i = 0; i < count; i += 1) {
+      const bubble = this.bubbles[Math.floor(this.rng() * this.bubbles.length)];
+      bubble.x = x + (this.rng() - 0.5) * 0.6;
+      bubble.y = y + (this.rng() - 0.5) * 0.4;
+      bubble.z = z + this.rng() * 0.3;
+      bubble.rise = 0.7 + this.rng() * 0.7;
+    }
+  }
+
+  /** `power` is how fast the main spring turns; `stir` is how hard the fish are swimming; `sinking` turns the bubbles over; `swirl` winds them into the whirlpool. */
+  update(dt: number, clock: number, power: number, stir: number, sinking: number, swirl: number, dark: number): void {
     const low = this.kit.quality === 'low';
     for (const mesh of this.caustics) mesh.visible = !low;
     const calm = this.kit.reducedMotion ? 0.35 : 1;
     this.uniforms.uTime.value += dt * (0.35 + stir * 0.35) * calm;
-    this.uniforms.uStrength.value = 0.3 * (1 - dark * 0.8);
+    this.wake += (Math.min(1, power * 1.15) - this.wake) * (1 - Math.exp(-dt * 2.6));
+    const awake = 0.45 + 0.55 * this.wake;
+    this.uniforms.uStrength.value = 0.32 * awake * (1 - dark * 0.8);
     this.wallUniforms.uStrength.value = 0.075 * (1 - dark * 0.8);
-    this.inner.intensity = INNER * (1 - dark * 0.9);
-    this.shaftMaterial.opacity = 0.17 * (1 - dark);
+    this.inner.intensity = INNER * awake * (1 - dark * 0.68);
+    this.shaftMaterial.opacity = 0.17 * awake * (1 - dark);
     this.shafts.forEach((shaft, i) => { shaft.scale.x = 0.8 + 0.35 * Math.sin(clock * (0.3 + i * 0.07) * calm + i * 2); });
     this.skin.offset.set(clock * 0.012, clock * 0.02);
     this.surface.position.y = 4.98 + Math.sin(clock * 0.8) * 0.006;
@@ -232,6 +256,11 @@ export class Water {
       this.bubbleMesh.setMatrixAt(i, this.placer.matrix);
     });
     this.bubbleMesh.instanceMatrix.needsUpdate = true;
+
+    this.sparkLeft = Math.max(0, this.sparkLeft - dt * 3.4);
+    this.spark.visible = this.sparkLeft > 0;
+    this.spark.scale.setScalar(1.5 - this.sparkLeft * 0.5);
+    this.spark.material.opacity = this.sparkLeft * this.sparkLeft * 0.7;
 
     for (const ripple of this.ripples) {
       ripple.age += dt;

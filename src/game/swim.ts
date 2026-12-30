@@ -140,6 +140,17 @@ export class Shoals {
     this.curious = -1;
   }
 
+  /** A push through the works of one shoal, along the way each fish is facing: a hop on the sand, a spurt in the water. */
+  nudge(shoal: number, force: number): void {
+    for (const fish of this.fish) {
+      if (fish.shoal !== shoal || fish.fear > 0) continue;
+      ahead.copy(X).applyQuaternion(fish.turn);
+      fish.vel.addScaledVector(ahead, force * (0.4 + 0.6 * fish.awake));
+      fish.vel.y += force * 0.8 * (1 - fish.awake);
+      fish.effort = Math.max(fish.effort, Math.min(1, 0.3 + force * 0.5));
+    }
+  }
+
   /** A knock on the glass. Returns how many fish it sent off. */
   scatter(x: number, y: number): number {
     let sent = 0;

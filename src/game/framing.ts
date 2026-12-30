@@ -16,7 +16,7 @@ export interface Frame { left: number; top: number; right: number; bottom: numbe
 export function playFrame(layout: HudLayout): Frame {
   const { width, height, inset, free, shape } = layout;
   if (shape === 'upright') return { left: inset.left + 6, right: width - inset.right - 6, top: Math.max(free.top, inset.top) + 8, bottom: free.bottom - 6 };
-  if (shape === 'short') return { left: inset.left, right: (layout.actions ? layout.actions.left : width - inset.right) - 6, top: inset.top + 2, bottom: height - inset.bottom - 2 };
+  if (shape === 'short') return { left: inset.left, right: (layout.actions ? layout.actions.left : width - inset.right) - 6, top: inset.top + 2, bottom: layout.meters ? layout.meters.top : height - inset.bottom - 2 };
   return { left: inset.left + 10, right: (layout.actions ? layout.actions.left : width - inset.right) - 10, top: inset.top + 6, bottom: height - inset.bottom - 88 };
 }
 
@@ -59,7 +59,7 @@ export class Eye {
     this.distance = height / (2 * Math.tan((this.camera.fov * Math.PI) / 360) * this.scale);
     // On a phone on its side the machine stands next to the buttons, clear of the meters in the other corner.
     const spare = roomW - wide * this.scale;
-    const lean = layout.shape === 'short' && layout.actions ? spare * 0.42 : 0;
+    const lean = layout.shape === 'short' && layout.actions ? spare * 0.46 : 0;
     const atX = (this.frame.left + this.frame.right) / 2 + lean;
     const atY = this.frame.bottom - (roomH - tall * this.scale) / 2 - (LOOK_Y - WIDE.bottom) * this.scale;
 

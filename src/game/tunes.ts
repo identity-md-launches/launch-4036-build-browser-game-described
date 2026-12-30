@@ -74,6 +74,9 @@ export const TUNES: Tune[] = [waltz, round, ribbon, quick, mirrored];
 const MAJOR = [0, 2, 4, 5, 7, 9, 11];
 const KEYNOTE = 523.25;
 
+/** What the music box says it is playing. */
+export const TUNE_NAMES = ['Waltz', 'Round', 'Ribbon', 'Gallop', 'Mirror'];
+
 /** The pitch of a step of the scale. */
 export function pitch(step: number): number {
   const octave = Math.floor(step / 7);

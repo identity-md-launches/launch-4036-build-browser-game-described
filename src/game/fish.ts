@@ -56,6 +56,22 @@ function plate(kind: Kind, from: number, to: number): THREE.BufferGeometry {
   return geometry;
 }
 
+const CREAM = new THREE.Color(0xf4e2b8);
+
+/** Darkens the back and pales the belly, so that a fish on its back is seen to be. */
+function shaded(geometry: THREE.BufferGeometry, enamel: THREE.Color, tall: number): THREE.BufferGeometry {
+  const at = geometry.getAttribute('position');
+  const data = new Float32Array(at.count * 3);
+  const color = new THREE.Color();
+  for (let i = 0; i < at.count; i += 1) {
+    const y = at.getY(i) / tall;
+    color.copy(enamel).multiplyScalar(1 - 0.62 * THREE.MathUtils.smoothstep(y, 0.3, 0.8));
+    color.lerp(CREAM, 0.92 * THREE.MathUtils.smoothstep(-y, 0.18, 0.42)).toArray(data, i * 3);
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(data, 3));
+  return geometry;
+}
+
 function link(kind: Kind, n: number): THREE.BufferGeometry {
   const enamel = new THREE.Color(kind.enamel);
   const brass = new THREE.Color(kind.trim);
@@ -64,7 +80,7 @@ function link(kind: Kind, n: number): THREE.BufferGeometry {
   const from = JOINTS[n];
   const to = JOINTS[n + 1];
   const squash = kind.thick / kind.tall;
-  batch.add(tinted(plate(kind, from, to), n % 2 === 0 ? enamel : enamel.clone().lerp(brass, 0.32)));
+  batch.add(shaded(plate(kind, from, to), n % 2 === 0 ? enamel : enamel.clone().lerp(brass, 0.2), kind.tall));
   // The rolled brass edge of the plate.
   const rim = half(kind, to) * 1.06;
   batch.add(tinted(new THREE.TorusGeometry(rim, 0.012, 6, 28), brass), -(to - from), 0, 0, 0, Math.PI / 2, 0, squash, 1, 1);
@@ -78,7 +94,7 @@ function link(kind: Kind, n: number): THREE.BufferGeometry {
       batch.add(tinted(pectoral, brass), -0.28, -half(kind, 0.3) * 0.34, half(kind, 0.3) * squash * 0.84 * side, side * 0.75, side * 0.36, 0.1);
     }
   } else if (n === 1) {
-    batch.add(tinted(fin([[0.12, -0.02], [0.02, 0.17 * f], [-0.05, 0.13 * f], [-0.1, 0.18 * f], [-0.15, 0.1 * f], [-0.2, 0.12 * f], [-0.21, -0.03]]), brass), -0.02, half(kind, 0.5) * 0.92, 0);
+    batch.add(tinted(fin([[0.14, -0.02], [0.03, 0.23 * f], [-0.04, 0.17 * f], [-0.1, 0.25 * f], [-0.15, 0.14 * f], [-0.21, 0.17 * f], [-0.22, -0.03]]), brass), -0.02, half(kind, 0.5) * 0.92, 0);
     // Its own small key and wheel, on its flank.
     const flank = half(kind, 0.52) * squash;
     batch.add(tinted(gearGeometry(0.07, 10, 0.02, 'round', 0.02), dark), -0.12, 0, flank * 1.02);
@@ -154,7 +170,9 @@ export class FishModels {
     this.bodies.forEach((parts) => parts.forEach((mesh) => { mesh.instanceMatrix.needsUpdate = true; }));
     this.eyes.forEach((mesh, k) => {
       mesh.instanceMatrix.needsUpdate = true;
-      this.eyeMaterials[k].emissiveIntensity = (0.12 + 0.88 * Math.min(1, springs[k].drive * 2)) * (0.7 + dark * 1.6);
+      // Eyes flare with fright, and die down as it passes.
+      const fright = Math.min(1, fishes.reduce((most, fish) => (fish.shoal === k ? Math.max(most, fish.fear) : most), 0));
+      this.eyeMaterials[k].emissiveIntensity = (0.12 + 0.88 * Math.min(1, springs[k].drive * 2)) * (0.7 + dark * 1.6) * (1 + fright * 1.4);
     });
   }
 }

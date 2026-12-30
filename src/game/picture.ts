@@ -25,6 +25,18 @@ void main() {
   gl_FragColor = vec4(c, at.a);
 }`;
 
+// A polished edge far from the camera can be one pixel, thousands of times brighter than white,
+// and the glow would spread it over the whole view. This caps it, keeping its colour.
+const CAP = `
+uniform sampler2D tDiffuse;
+varying vec2 vUv;
+void main() {
+  vec4 at = texture2D(tDiffuse, vUv);
+  float most = max(at.r, max(at.g, at.b));
+  if (!(most >= 0.0 && most < 60000.0)) { gl_FragColor = vec4(3.0, 2.6, 2.0, 1.0); return; }
+  gl_FragColor = vec4(at.rgb * min(1.0, 3.0 / max(most, 0.001)), at.a);
+}`;
+
 export class Picture {
   private composer: EffectComposer | null = null;
   private readonly size = new THREE.Vector2();
@@ -39,6 +51,7 @@ export class Picture {
       const target = new THREE.WebGLRenderTarget(this.size.x, this.size.y, { type: THREE.HalfFloatType, samples: 4 });
       this.composer = new EffectComposer(renderer, target);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
+      this.composer.addPass(new ShaderPass(new THREE.ShaderMaterial({ uniforms: { tDiffuse: { value: null } }, vertexShader: VERTEX, fragmentShader: CAP })));
       this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(this.size.x / 2, this.size.y / 2), 0.25, 0.55, 1.05));
       this.composer.addPass(new OutputPass());
       this.composer.addPass(new ShaderPass(new THREE.ShaderMaterial({ uniforms: { tDiffuse: { value: null } }, vertexShader: VERTEX, fragmentShader: FRAGMENT })));

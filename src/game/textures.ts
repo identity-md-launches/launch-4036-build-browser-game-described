@@ -166,9 +166,20 @@ export function sand(kit: Kit): { map: THREE.Texture; bump: THREE.Texture } {
 /** The enamel badge at the hub of a gear: what it does, as a picture. */
 export function badge(kit: Kit, gear: number, enamel: string): THREE.Texture {
   return paint(kit, 256, 256, 41 + gear, true, (ctx, w) => {
-    const c = w / 2;
     ctx.fillStyle = '#e8c67a';
     ctx.fillRect(0, 0, w, w);
+    drawBadge(ctx, 0, 0, w, gear, enamel);
+  }, false);
+}
+
+/** The same picture at any size, for the row of gears on the label. */
+export function drawBadge(ctx: CanvasRenderingContext2D, left: number, top: number, size: number, gear: number, enamel: string): void {
+  const w = 256;
+  const c = w / 2;
+  ctx.save();
+  ctx.translate(left, top);
+  ctx.scale(size / w, size / w);
+  {
     ctx.fillStyle = enamel;
     ctx.beginPath();
     ctx.arc(c, c, c * 0.9, 0, Math.PI * 2);
@@ -225,7 +236,8 @@ export function badge(kit: Kit, gear: number, enamel: string): THREE.Texture {
       ctx.beginPath(); ctx.arc(c + 32, c - 26, 6, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.arc(c + 32, c + 36, 6, 0, Math.PI * 2); ctx.fill();
     }
-  }, false);
+  }
+  ctx.restore();
 }
 
 /** Shelves of books, painted already out of focus. */

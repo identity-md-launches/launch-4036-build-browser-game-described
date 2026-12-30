@@ -8,20 +8,23 @@ import * as THREE from 'three';
 import type { Game, GameDefinition, InputState, Kit } from '../platform/kit/types';
 import { FishModels } from './fish';
 import { Eye, playFrame, titleFrame } from './framing';
-import { Guide } from './guide';
+import { Guide, LOW } from './guide';
 import { COLUMNS, EIGHT, FLIP, GEARS, LAPS, Machine, MAIN, RINGS, SWIFT, type MachineEvent } from './machine';
 import { Overlay, type Label } from './overlay';
 import { Picture } from './picture';
 import { GLASS, LAMP, NOTHING, Pointer } from './pointer';
 import { buildRoom, reflections } from './room';
 import { createSound } from './sound';
-import { GEAR_X, Shoals } from './swim';
+import { GEAR_X, GEAR_Y, Shoals } from './swim';
 import { buildTank } from './tank';
 import { metal, scales as skin, wood } from './textures';
+import { Trails } from './trails';
+import { TUNE_NAMES } from './tunes';
 import { Water } from './water';
 
 const SPRINGS = ['Copper spring', 'Main spring', 'Teal spring'];
 const METERS = ['Copper', 'Main', 'Teal'];
+const SHOAL_NAMES = ['copper', 'gold', 'teal'];
 const RING_COLORS = [0xff9a6b, 0xffd27a, 0x7fe0d6];
 /** What the tank plays to itself behind the title: gears for the three columns. */
 const SHOW: number[][] = [[RINGS, LAPS, EIGHT], [EIGHT, RINGS, SWIFT], [RINGS, RINGS, RINGS], [FLIP, LAPS, RINGS], [EIGHT, EIGHT, EIGHT]];
@@ -42,10 +45,10 @@ function setup(kit: Kit): Game {
   const tank = buildTank(kit, brass, walnut, plate);
   const water = new Water(kit);
   const models = new FishModels(skin(kit));
-  scene.add(room.group, tank.group, water.group, models.group);
-
   const machine = new Machine();
   const shoals = new Shoals();
+  const trails = new Trails(kit, shoals.fish.length);
+  scene.add(room.group, tank.group, water.group, models.group, trails.points);
   const guide = new Guide();
   const sound = createSound(kit);
   const eye = new Eye();
@@ -68,17 +71,25 @@ function setup(kit: Kit): Game {
   let night = 0;
   let labelTime = 0;
   let labelled = NOTHING;
+  let shownGears = '';
 
   machine.reset(SHOW[0], 0.8);
 
   const hear = (event: MachineEvent) => {
+    const { column } = event;
+    if (event.kind === 'stroke') { tank.pulse(column, 0.45); shoals.nudge(column, 0.55); }
+    else if (event.kind === 'full') { tank.pulse(column, 1.3); shoals.nudge(column, 0.8); water.burst(GEAR_X[column], 2.1, -0.75, 9); }
+    else if (event.kind === 'seated') { tank.pulse(column, 0.8); shoals.nudge(column, 0.9); water.burst(GEAR_X[column], GEAR_Y - 0.5, -0.75, 5); }
     if (event.kind === 'stroke') { sound.stroke(event.column, event.level); if (event.level > 0.12) guide.find(`key${event.column}`); }
     else if (event.kind === 'full') { sound.full(event.column); guide.find(`key${event.column}`); }
     else if (event.kind === 'tight') sound.tight();
     else if (event.kind === 'seated') { if (playing) sound.seat(); }
     else {
       sound.stopped(event.column);
-      if (event.column === MAIN && playing) kit.hud.say('The main spring has run down.', 4);
+      if (!playing) return;
+      if (machine.springs.every((spring) => spring.level <= 0)) kit.hud.say('All is still. Wind the middle key to start again.', 6);
+      else if (event.column === MAIN) kit.hud.say('The main spring has run down and the music stops.', 4);
+      else kit.hud.say(`The ${SHOAL_NAMES[event.column]} fish settle on the sand.`, 4);
     }
   };
 
@@ -93,7 +104,24 @@ function setup(kit: Kit): Game {
   };
 
   const swapGear = (column: number) => {
-    if (machine.swapGear(column)) { sound.lift(); guide.find('swap'); }
+    machine.swapGear(column);
+    tank.pulse(column, 0.5);
+    sound.lift();
+    guide.find('swap');
+  };
+
+  /** The meters say how far each spring is wound and what its fish are doing; the counter says what the music box plays. */
+  const readouts = () => {
+    const { springs } = machine;
+    const gears = springs.map((spring) => spring.gear).join();
+    if (gears !== shownGears) {
+      shownGears = gears;
+      // A meter keeps the name it was made with, so a new gear makes them again, in their order.
+      springs.forEach((_spring, i) => kit.hud.meter(`spring${i}`, '', null));
+    }
+    springs.forEach((spring, i) => kit.hud.meter(`spring${i}`, `${METERS[i]}: ${GEARS[spring.gear].way}`, spring.level));
+    const main = springs[MAIN];
+    kit.hud.counter('music', 'Music box', main.drive < 0.03 ? 'Silent' : main.level < LOW && winding !== MAIN ? 'Slowing' : TUNE_NAMES[main.gear]);
   };
 
   /** The part of a step that is the same in play and behind the title. */
@@ -102,12 +130,13 @@ function setup(kit: Kit): Game {
     const dark = lampOn ? 0 : 1;
     shoals.update(dt, machine.springs, matched, finger);
     models.update(shoals.fish, machine.springs, dark);
+    trails.update(dt, shoals.fish, night);
     tank.open = matched >= 0 ? 1 : 0;
     tank.update(dt, clock, machine, focus, dark, kit.reducedMotion);
     const stir = (machine.springs[0].drive + machine.springs[1].drive + machine.springs[2].drive) / 3;
     sinking += ((matched === FLIP ? 1 : 0) - sinking) * (1 - Math.exp(-dt * 2));
     swirl += ((matched === SWIFT ? 1 : 0) - swirl) * (1 - Math.exp(-dt * 1.5));
-    water.update(dt, clock, stir, sinking, swirl, dark);
+    water.update(dt, clock, machine.springs[MAIN].drive, stir, sinking, swirl, dark);
     room.update(dt, clock, lampOn ? 1 : 0, focus === LAMP);
     // The haze starts behind the tank however far back the camera has to stand.
     night += (dark - night) * (1 - Math.exp(-dt * 8));
@@ -123,8 +152,9 @@ function setup(kit: Kit): Game {
       return { title: SPRINGS[focus], hint: winding === focus ? 'Winding' : device === 'touch' ? 'Hold Press to wind' : device === 'gamepad' ? 'Hold the right trigger to wind' : 'Hold the mouse button to wind' };
     }
     if (focus < COLUMNS * 2 && focus >= COLUMNS) {
-      const gear = GEARS[machine.springs[focus - COLUMNS].next];
-      return { title: gear.name, hint: `${gear.does}. Press to swap` };
+      const spring = machine.springs[focus - COLUMNS];
+      const gear = GEARS[spring.next];
+      return { title: gear.name, hint: spring.level > 0 ? `${gear.does}. Press to swap` : `${gear.does}, once it is wound`, gear: spring.next };
     }
     if (focus === LAMP) return { title: 'Reading lamp', hint: lampOn ? 'Press to put it out' : 'Press to light it' };
     if (focus === GLASS && hintsLeft > 0) return { title: 'The glass', hint: 'Press to tap it' };
@@ -138,6 +168,7 @@ function setup(kit: Kit): Game {
       playing = true;
       machine.reset([LAPS, LAPS, LAPS], 0);
       shoals.settle();
+      trails.clear();
       guide.reset();
       pointer.reset();
       clock = 0;
@@ -146,7 +177,8 @@ function setup(kit: Kit): Game {
       pieceOn = -1;
       winding = -1;
       hintsLeft = 3;
-      METERS.forEach((name, i) => kit.hud.meter(`spring${i}`, name, 0));
+      shownGears = '';
+      readouts();
       kit.hud.objective(guide.line(machine.springs));
       const layout = kit.hud.layout();
       eye.update(1, layout, playFrame(layout), 0, 0);
@@ -163,6 +195,7 @@ function setup(kit: Kit): Game {
 
       const focus = pointer.focus;
       const glass = pointer.onGlass();
+      if (input.pressed('primary') || input.pressed('secondary') || input.pressed('use')) pointer.press();
       if (input.pressed('primary')) {
         if (focus >= COLUMNS && focus < COLUMNS * 2) swapGear(focus - COLUMNS);
         else if (focus === LAMP) { lampOn = !lampOn; sound.lamp(lampOn); guide.find('lamp'); }
@@ -178,11 +211,12 @@ function setup(kit: Kit): Game {
       }
 
       machine.update(dt, winding, false, hear);
-      machine.springs.forEach((spring) => { if (spring.drive > 0.3 && spring.swap >= 1) guide.find(`gear${spring.gear}`); });
+      machine.springs.forEach((spring, i) => { if (spring.drive > 0.3 && spring.swap >= 1 && guide.find(`gear${spring.gear}`) && spring.gear !== LAPS) kit.hud.say(`${GEARS[spring.gear].name}: the ${SHOAL_NAMES[i]} fish ${GEARS[spring.gear].swims}.`, 4); });
       if (machine.matched !== pieceOn) {
         pieceOn = machine.matched;
         if (pieceOn >= 0) {
           sound.piece();
+          GEAR_X.forEach((x, i) => { tank.pulse(i, 1.5); water.burst(x, 2.1, -0.75, 8); });
           guide.find(`piece${pieceOn}`);
           kit.hud.say(`${GEARS[pieceOn].piece}. ${GEARS[pieceOn].pieceLine}`, 5);
         }
@@ -193,7 +227,7 @@ function setup(kit: Kit): Game {
       const finger = focus === GLASS && pointer.still > 1.6 ? glass : null;
       live(dt, focus, finger);
 
-      machine.springs.forEach((spring, i) => kit.hud.meter(`spring${i}`, METERS[i], spring.level));
+      readouts();
       kit.hud.objective(guide.line(machine.springs));
       const onKey = focus >= 0 && focus < COLUMNS;
       const reach = onKey ? Math.max(27, eye.scale * 0.75) : 17;
@@ -202,7 +236,7 @@ function setup(kit: Kit): Game {
       if (focus !== labelled || input.pressed('primary') || input.pressed('use')) { labelled = focus; labelTime = 0; }
       labelTime = pointer.still < 0.1 ? Math.min(labelTime, 1.5) : labelTime + dt;
       const waiting = onKey && machine.springs[focus].level < 0.25;
-      overlay.draw(dt, layout, pointer.x, pointer.y, reach, waiting || labelTime < 3 ? labelFor(focus, input.device) : null);
+      overlay.draw(dt, layout, pointer.x, pointer.y, reach, focus >= COLUMNS && focus < COLUMNS * 2 ? eye.scale * 1.6 : 0, waiting || labelTime < 3 ? labelFor(focus, input.device) : null);
     },
     idle(dt: number) {
       if (playing) {
@@ -258,6 +292,7 @@ export const gameDefinition: GameDefinition = {
   tagline: 'Wind it up and watch it swim.',
   briefing: 'Wind the three keys to wake the fish and start the music box. Swap the gears behind the glass to change how they swim. There is no score and no ending.',
   theme: { accent: '#d8a24a', ink: '#fff1d6', surface: '#1a100a' },
-  actions: { primary: 'Press', secondary: 'Tap glass', use: 'Swap gear' },
+  // Short enough that the touch buttons keep to the room the kit leaves beside the meters on a phone.
+  actions: { primary: 'Press', secondary: 'Tap', use: 'Swap' },
   setup,
 };
